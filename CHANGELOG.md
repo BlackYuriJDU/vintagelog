@@ -2,6 +2,14 @@
 
 All notable changes to `vintagelog` will be documented in this file.
 
+## 0.1.1 — 2026-12-14
+
+Documentation release. No change to the store format, queries or collection behaviour.
+
+- README: new opening with a short as-of example, PyPI install instructions, related tools and a contributing section; links now point to GitHub so they work on PyPI.
+- `docs/public-issues.md` now links each issue to its filed GitHub issue.
+- Version strings in the Python package and the optional Cloudflare Worker move to 0.1.1 together.
+
 ## 0.1.0 — 2026-12-07
 
 - Initial release of `vintagelog` (Python 3.11+ standard-library core plus an optional zero-dependency Cloudflare Worker using standard Web APIs only).
