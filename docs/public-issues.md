@@ -1,10 +1,12 @@
-# Public issues to open after publishing
+# Public issues for contributors
 
-Each section below provides a ready-to-file GitHub issue title and body for outside contributors (derived from the project roadmap and known operational boundaries).
+These issues were filed on GitHub on 2026-12-14. Each section keeps the original title and body and links to the filed issue, where discussion and progress happen. Browse all [open issues](https://github.com/javadzareei/vintagelog/issues) or the [good first issues](https://github.com/javadzareei/vintagelog/labels/good%20first%20issue).
 
 ---
 
 ## Issue 1
+**Filed as:** [#2](https://github.com/javadzareei/vintagelog/issues/2)
+
 **Title:** Add a local Wrangler/Miniflare smoke-test harness for Worker deployment
 
 **Body:**
@@ -13,6 +15,8 @@ Add an optional local smoke test using local fixtures (and update `docs/DEPLOYME
 ---
 
 ## Issue 2
+**Filed as:** [#3](https://github.com/javadzareei/vintagelog/issues/3)
+
 **Title:** Audit additional example data terms and add multi-page redistributable fixtures
 
 **Body:**
@@ -21,6 +25,8 @@ Audit and record collection, archival, attribution, and redistribution condition
 ---
 
 ## Issue 3
+**Filed as:** [#4](https://github.com/javadzareei/vintagelog/issues/4)
+
 **Title:** Add publication calendars (weekdays, holidays, release windows) to freshness checks
 
 **Body:**
@@ -29,6 +35,8 @@ Let sources define expected publication weekdays, holiday calendars, and release
 ---
 
 ## Issue 4
+**Filed as:** [#5](https://github.com/javadzareei/vintagelog/issues/5)
+
 **Title:** Add `vintagelog revisions` command to inspect receipt order and event revisions
 
 **Body:**
@@ -37,6 +45,8 @@ Add `vintagelog revisions --store DIR --series ID [--event-time TIMESTAMP] [--at
 ---
 
 ## Issue 5
+**Filed as:** [#6](https://github.com/javadzareei/vintagelog/issues/6)
+
 **Title:** Add an optional local SQLite query cache for fast `as_of` and `daily` lookups
 
 **Body:**
@@ -45,6 +55,8 @@ Add `vintagelog revisions --store DIR --series ID [--event-time TIMESTAMP] [--at
 ---
 
 ## Issue 6
+**Filed as:** [#7](https://github.com/javadzareei/vintagelog/issues/7)
+
 **Title:** Add optional pandas / Polars export helpers (keeping core stdlib-only)
 
 **Body:**
@@ -53,6 +65,8 @@ Provide optional DataFrame conversion helpers (under an optional extra or standa
 ---
 
 ## Issue 7
+**Filed as:** [#8](https://github.com/javadzareei/vintagelog/issues/8)
+
 **Title:** Add CLI support for manual Worker `after=` cursor backfill beyond the 15-minute KV overlap
 
 **Body:**

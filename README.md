@@ -1,6 +1,25 @@
 # vintagelog
 
-`vintagelog` records observations of external data series as an append-only, point-in-time ("vintage") log in a plain Git repository — no database, no server, and no stored secret.
+[![PyPI](https://img.shields.io/pypi/v/vintagelog)](https://pypi.org/project/vintagelog/)
+[![Python](https://img.shields.io/pypi/pyversions/vintagelog)](https://pypi.org/project/vintagelog/)
+[![CI](https://github.com/javadzareei/vintagelog/actions/workflows/ci.yml/badge.svg)](https://github.com/javadzareei/vintagelog/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](https://github.com/javadzareei/vintagelog/blob/main/LICENSE)
+
+**Your backtest knew numbers before they were published. vintagelog records what you could actually have known, and when.**
+
+Economic series, sentiment indices and API data get published late, revised and backfilled. A "latest value" table hides all of that, so a backtest quietly uses information from the future. `vintagelog` keeps every observation in an append-only log in a plain Git repository (no database, no server, no stored secret) and answers "what did the data say at this moment?":
+
+```bash
+# Value of demo.index for 2026-11-05, as known at 13:00 UTC on 2026-11-05
+vintagelog asof --store examples/quickstart-store --series demo.index --at 2026-11-05T13:00:00Z
+# -> "value": "42", "revises": null
+
+# Same question one day later, after the provider revised it
+vintagelog asof --store examples/quickstart-store --series demo.index --at 2026-11-06T13:00:00Z
+# -> "value": "45", with the earlier value recorded in "revises"
+```
+
+Standard library only at runtime (Python 3.11+). An optional Cloudflare Worker collects from a second network location without any stored secret.
 
 ## Why vintagelog?
 
@@ -16,11 +35,20 @@ Most backtests and empirical models suffer from **look-ahead bias**: a provider 
 
 ## Quickstart (offline, synthetic store)
 
-Install from a clone (Python 3.11+):
+Install from PyPI (Python 3.11+):
 
 ```bash
-python -m pip install -e .
+pip install vintagelog
 ```
+
+That gives you the `vintagelog` command and the library. The example store used below ships in the repository, so clone it to follow along:
+
+```bash
+git clone https://github.com/javadzareei/vintagelog
+cd vintagelog
+```
+
+To work on vintagelog itself, install the clone instead with `python -m pip install -e ".[dev]"`.
 
 The repository ships a tiny synthetic store at `examples/quickstart-store` (configured by `examples/quickstart.toml`) containing two runs:
 1. Run 1 (`2026-11-05T12:00:00.250000Z`) observes `2026-11-05` (`42`) live and backfills `2026-11-04` (`38`) in the same batch.
@@ -243,7 +271,7 @@ print(load.as_of(rows, datetime.now(UTC), basis="observed"))
 
 ## Operational rules and guarantees
 
-- **Worker URL precedence**: `vintagelog collect` resolves the Worker base URL in order: `--worker URL` flag > `VINTAGELOG_WORKER_URL` environment variable > `[worker].url` in TOML config. Passing `--worker ""` disables the Worker for a run. Worker pulls require an explicit Worker origin allowlist and GitHub OIDC token requests require a separate origin allowlist. [Deployment setup](docs/DEPLOYMENT.md#connecting-github-actions-to-the-worker)
+- **Worker URL precedence**: `vintagelog collect` resolves the Worker base URL in order: `--worker URL` flag > `VINTAGELOG_WORKER_URL` environment variable > `[worker].url` in TOML config. Passing `--worker ""` disables the Worker for a run. Worker pulls require an explicit Worker origin allowlist and GitHub OIDC token requests require a separate origin allowlist. [Deployment setup](https://github.com/javadzareei/vintagelog/blob/main/docs/DEPLOYMENT.md#connecting-github-actions-to-the-worker)
 - **Edge-versus-Git acquisition clock**: in direct runs, `collected_time`, `first_observed_time`, and `available_time` record when the runner received the HTTP response. In Worker runs, those fields record when the **Cloudflare Worker edge** fetched the upstream response, while `runs/<YYYY-MM>.jsonl` records `processed_at` when GitHub Actions committed the run to `vintagelog-data`. Consumers acting only on Git commits should treat `processed_at` (or the Git commit time) as their Git visibility boundary.
 - **Time zone and precision rules**: receipt instants are stored at microsecond resolution (`.ffffffZ` in Python, `.sss000Z` in the Worker) and compared as parsed UTC instants. Offset ISO-8601 inputs are converted to UTC. Legacy second-only rows without fractional seconds become eligible at the next whole second (`parsed + 1s`) in strict mode. Naive `datetime` objects and naive ISO-8601 strings (including in `json_records` `event_time_format = "iso"` and `published_time_field`) are always rejected; `event_time_format = "date"` explicitly maps `YYYY-MM-DD` dates to `00:00:00Z` UTC. `daily()` combines each calendar date with `decision_time` before resolving `utcoffset()`, preserves `fold` on DST fall-back days (CLI `--fold 0|1` with `--tz`, or `decision_time=time(..., tzinfo=ZoneInfo(...), fold=1)` in Python), and resolves spring-forward gaps via `--nonexistent` (`shift_forward` default, `shift_backward`, or `raise`).
 - **Collection and recovery** — Collection and other store writes require POSIX file locking on Linux or macOS. A collector takes an exclusive advisory lock on the store directory across recovery, collection, and manifest replacement. A competing collector exits with code 2. If rollback fails, its journal and backups stay in `.vintagelog-txn/`. The next writer retries recovery and verifies the restored manifest before removing them.
@@ -255,21 +283,30 @@ print(load.as_of(rows, datetime.now(UTC), basis="observed"))
   - `examples/collect.yml` is a GitHub Actions workflow template that scopes `contents: write` and `id-token: write` solely to the collection job, checks `git ls-remote --exit-code` so remote fetch/auth failures never initialize a spurious empty branch, runs `vintagelog collect` + `vintagelog verify`, commits any failure audit before failing the job, and fails immediately on exit code `2` (store integrity error).
   - `worker/worker.js` is an optional Cloudflare Worker configured exclusively via environment variables (`VINTAGELOG_KV`, `VINTAGELOG_SOURCES`, `VINTAGELOG_ALLOWED_ORIGINS`, `OIDC_REPOSITORY`, `OIDC_REPOSITORY_OWNER_ID`, exact-match `OIDC_WORKFLOW_REFS`, `OIDC_AUDIENCE`, optional `OIDC_REPOSITORY_ID`, optional `OIDC_JOB_WORKFLOW_REFS`, optional `OIDC_MAX_TOKEN_AGE_S`, `KEEP_S` integer `>= 60`, and `JWKS_TTL_S`). The Worker fetches a single URL per source without following pagination links (multi-page sources replay page 1 with `coverage_truncated` warnings). Any job passing the Worker's OIDC checks can read all retained runs in that `VINTAGELOG_KV` namespace; use a dedicated KV namespace per audience.
 
-See the step-by-step [Deployment Guide](docs/DEPLOYMENT.md) for setting up branches, KV namespaces, cron triggers, and exact OIDC refs from scratch.
+See the step-by-step [Deployment Guide](https://github.com/javadzareei/vintagelog/blob/main/docs/DEPLOYMENT.md) for setting up branches, KV namespaces, cron triggers, and exact OIDC refs from scratch.
 
 ## Documentation
 
-- [Deployment Guide](docs/DEPLOYMENT.md)
-- [Design & Data Model](docs/DESIGN.md)
-- [Roadmap & Good First Issues](docs/ROADMAP.md)
-- [Contributing](CONTRIBUTING.md)
-- [Security Policy](SECURITY.md)
-- [Changelog](CHANGELOG.md)
+- [Deployment Guide](https://github.com/javadzareei/vintagelog/blob/main/docs/DEPLOYMENT.md)
+- [Design & Data Model](https://github.com/javadzareei/vintagelog/blob/main/docs/DESIGN.md)
+- [Roadmap & Good First Issues](https://github.com/javadzareei/vintagelog/blob/main/docs/ROADMAP.md)
+- [Contributing](https://github.com/javadzareei/vintagelog/blob/main/CONTRIBUTING.md)
+- [Security Policy](https://github.com/javadzareei/vintagelog/blob/main/SECURITY.md)
+- [Changelog](https://github.com/javadzareei/vintagelog/blob/main/CHANGELOG.md)
+
+## Related tools
+
+- [overfit-audit](https://github.com/javadzareei/overfit-audit): tells you how much of your best backtest is selection luck.
+- [rawseal](https://github.com/javadzareei/rawseal): crash-safe archive for raw event streams.
+
+## Contributing
+
+Start with the [good first issues](https://github.com/javadzareei/vintagelog/labels/good%20first%20issue) and [CONTRIBUTING.md](https://github.com/javadzareei/vintagelog/blob/main/CONTRIBUTING.md).
 
 ## Development disclosure
 
-This package was written with AI coding agents and reviewed by people and other AI reviewers. It is released under the MIT License with no warranty — see [LICENSE](LICENSE).
+This package was written with AI coding agents and reviewed by people and other AI reviewers. It is released under the MIT License with no warranty — see [LICENSE](https://github.com/javadzareei/vintagelog/blob/main/LICENSE).
 
 ## License
 
-MIT — see [LICENSE](LICENSE).
+MIT — see [LICENSE](https://github.com/javadzareei/vintagelog/blob/main/LICENSE).
