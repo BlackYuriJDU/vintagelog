@@ -21,6 +21,8 @@ vintagelog asof --store examples/quickstart-store --series demo.index --at 2026-
 
 Standard library only at runtime (Python 3.11+). An optional Cloudflare Worker collects from a second network location without any stored secret.
 
+**[Run the offline demo](https://github.com/javadzareei/vintagelog#quickstart-offline-synthetic-store)** to see why a decision made on November 5 should use `42`, not the revised `45`. No API key or live data is needed for the demo. **[Help improve vintagelog](https://github.com/javadzareei/vintagelog#contributing)** by trying the demo or picking up a small first task.
+
 ## Why vintagelog?
 
 Most backtests and empirical models suffer from **look-ahead bias**: a provider publishes a value hours or weeks after the period it describes, silently revises earlier numbers, or backfills historical rows without recording when each revision became public. Querying a mutable "latest value" table mixes future information into past decisions. `vintagelog` prevents this by keeping every raw response verbatim (deterministic `mtime=0` gzip with SHA-256), never overwriting prior rows, and recording separate timestamps for when an event happened, when it was published, when it was first observed, and when a user could have known it.
@@ -322,7 +324,11 @@ See the step-by-step [Deployment Guide](https://github.com/javadzareei/vintagelo
 
 ## Contributing
 
-Start with the [good first issues](https://github.com/javadzareei/vintagelog/labels/good%20first%20issue) and [CONTRIBUTING.md](https://github.com/javadzareei/vintagelog/blob/main/CONTRIBUTING.md).
+- **Try the demo, no pull request needed.** If the [offline quickstart](https://github.com/javadzareei/vintagelog#quickstart-offline-synthetic-store) is hard to follow, [open an issue](https://github.com/javadzareei/vintagelog/issues/new/choose) with your OS, Python version, and the first command or explanation that tripped you up. The bundled synthetic store is enough; please don't upload private data or credentials.
+- **Use the output in a notebook.** Start with [issue #7](https://github.com/javadzareei/vintagelog/issues/7): a small pandas recipe that reads the demo's daily CSV, keeps timestamps in UTC, and shows the missing day and the `42 → 45` revision. A docs-only example for one library is a useful first step; no new core dependency is needed.
+- **Improve the tests.** [Issue #9](https://github.com/javadzareei/vintagelog/issues/9) is a good way to get familiar with the regression suite. Rename tests by the behavior they exercise without changing the assertions.
+
+See [CONTRIBUTING.md](https://github.com/javadzareei/vintagelog/blob/main/CONTRIBUTING.md) for setup and checks, or browse [all open issues](https://github.com/javadzareei/vintagelog/issues).
 
 ## Development disclosure
 
