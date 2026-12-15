@@ -178,6 +178,27 @@ vintagelog asof --store examples/quickstart-store --series demo.index --at 2026-
 }
 ```
 
+
+Inspect the same event's receipt and revision history instead of only its latest vintage:
+
+```bash
+# One receipt (42): the later change is not yet known.
+vintagelog revisions --store examples/quickstart-store --series demo.index \
+  --event-time 2026-11-05T00:00:00Z --at 2026-11-06T08:00:00.499999Z
+# At the revision's receipt instant, the CSV includes 42 then 45, with a normalized delta of 3.
+vintagelog revisions --store examples/quickstart-store --series demo.index \
+  --event-time 2026-11-05T00:00:00Z --at 2026-11-06T08:00:00.500000Z --format csv
+```
+
+The command reads one committed snapshot. It uses strict observed availability, excludes receipts
+not yet known at `--at`, and retains validation failures for audit (they are not a valid vintage).
+Without `--event-time` it shows all events in the series in receipt order; without `--at` it shows
+all committed receipts. Within each source and event, revision lag is measured from the previous
+value or validation change. Confirmations do not reset that clock. A normalized delta is computed
+only for a value change with comparable normalized units and numeric values. JSON represents
+missing fields as null; CSV leaves them empty. Attribution comes from the committed store's
+source metadata (falling back to the observation's provider); it is not a historical metadata snapshot.
+
 Pass `--history` to inspect all events in the vintage at that instant (both `2026-11-04` and the revised `2026-11-05`), query `--basis assumed` (which explicitly marks JSON exports with `"basis": "assumed"` and `"is_estimate": true`), or export a daily point-in-time CSV (with a `# attribution:` header comment; pass `--tz` for local IANA cutoffs):
 
 ```bash

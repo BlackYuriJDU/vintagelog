@@ -24,9 +24,11 @@ from __future__ import annotations
 
 from collections import defaultdict
 from datetime import UTC, date, datetime, time, timedelta
+from decimal import Decimal, localcontext
 from typing import Any
 
 from vintagelog._time import (
+    iso_event,
     iso_utc,
     obs_order_key,
     parse_utc,
@@ -53,6 +55,94 @@ def rows(store: Store, series: str, *, include_failed: bool = False) -> list[dic
             if row["series"] == series and (include_failed or row["validation"] != "fail")
         ]
     )
+
+
+REVISION_FIELDS = (
+    "series", "source", "event_time", "run_id", "source_order",
+    "first_observed_time", "eligible_at", "value", "value_norm", "unit_norm",
+    "validation", "previous_value", "previous_validation", "value_changed",
+    "validation_changed", "revision_lag_seconds", "normalized_delta", "attribution",
+)
+
+
+def _normalized_delta(previous: dict[str, Any], row: dict[str, Any]) -> str | None:
+    unit = row.get("unit_norm")
+    old, new = previous.get("value_norm"), row.get("value_norm")
+    if not unit or unit != previous.get("unit_norm"):
+        return None
+    if type(old) not in (int, float) or type(new) not in (int, float):
+        return None
+    before, after = Decimal(str(old)), Decimal(str(new))
+    if not before.is_finite() or not after.is_finite():
+        return None
+    # Enough significant digits for an exact subtraction of the stored decimal values.
+    with localcontext() as ctx:
+        ctx.prec = max(before.adjusted(), after.adjusted()) - min(
+            int(before.as_tuple().exponent), int(after.as_tuple().exponent)
+        ) + 2
+        difference = after - before
+        if not difference:
+            return "0"
+        delta = format(difference, "f")
+    return delta.rstrip("0").rstrip(".") if "." in delta else delta
+
+
+def revision_history(
+    series_rows: list[dict[str, Any]],
+    *,
+    event_time: datetime | None = None,
+    at: datetime | None = None,
+) -> list[dict[str, Any]]:
+    """Describe receipts in canonical order, excluding receipts not strictly known at `at`.
+
+    Predecessors are tracked by source and event. Repeated confirmations are kept but do not
+    advance the predecessor of the next change. Failed rows remain visible for validation audit.
+    """
+    for timestamp in (event_time, at):
+        if timestamp is not None and (timestamp.tzinfo is None or timestamp.utcoffset() is None):
+            raise ValueError("naive datetime is not allowed; provide a timezone-aware datetime")
+    previous: dict[tuple[str, str, datetime], dict[str, Any]] = {}
+    result: list[dict[str, Any]] = []
+    for row in sorted(series_rows, key=obs_order_key):
+        event = parse_utc(row["event_time"])
+        known = _known_from_dt(row, "observed", is_revision=False)
+        if (event_time is not None and event != event_time) or (at is not None and known > at):
+            continue
+        key = (row["series"], row["source"], event)
+        prior = previous.get(key)
+        value_changed = prior is not None and row["value"] != prior["value"]
+        validation_changed = prior is not None and row.get("validation") != prior.get("validation")
+        changed = value_changed or validation_changed
+        lag = None
+        delta = None
+        if prior is not None and changed:
+            elapsed = parse_utc(row["first_observed_time"]) - parse_utc(prior["first_observed_time"])
+            lag = elapsed.total_seconds()
+            if value_changed:
+                delta = _normalized_delta(prior, row)
+        result.append({
+            "series": row["series"],
+            "source": row["source"],
+            "event_time": iso_event(event),
+            "run_id": row.get("run_id"),
+            "source_order": row.get("source_order", 0),
+            "first_observed_time": _iso(parse_utc(row["first_observed_time"])),
+            "eligible_at": _iso(known),
+            "value": row["value"],
+            "value_norm": row.get("value_norm"),
+            "unit_norm": row.get("unit_norm"),
+            "validation": row.get("validation"),
+            "previous_value": prior["value"] if prior is not None else None,
+            "previous_validation": prior.get("validation") if prior is not None else None,
+            "value_changed": value_changed,
+            "validation_changed": validation_changed,
+            "revision_lag_seconds": lag,
+            "normalized_delta": delta,
+            "attribution": row.get("attribution") or row.get("provider"),
+        })
+        if prior is None or changed:
+            previous[key] = row
+    return result
 
 
 def _effective_chain(
