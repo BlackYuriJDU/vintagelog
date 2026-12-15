@@ -1,4 +1,4 @@
-"""Regression tests for all VL-02B findings (TRIAGE-1 part B: CX-VL-1 findings 7-11, 13, 17 & security)."""
+"""Cover collection failures, Worker pagination and provider refusals."""
 
 from __future__ import annotations
 
@@ -42,7 +42,7 @@ def _iso(t: datetime) -> str:
 
 
 class VL02BRegressionTest(unittest.TestCase):
-    """Regression suite covering every VL-02B collector, pagination, and security finding."""
+    """Check collector failures, pagination and provider policy handling."""
 
     def setUp(self) -> None:
         self.tmp = tempfile.TemporaryDirectory()

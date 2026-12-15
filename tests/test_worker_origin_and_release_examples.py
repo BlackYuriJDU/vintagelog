@@ -1,4 +1,4 @@
-"""Regression tests for credential origins, resumable Worker pages and release examples."""
+"""Cover approved Worker origins, resumable pages and separate release examples."""
 
 from __future__ import annotations
 

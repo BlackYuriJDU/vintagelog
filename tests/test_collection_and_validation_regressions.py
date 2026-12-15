@@ -1,4 +1,4 @@
-"""Regression tests for VL-04 (all Python findings and docs gaps from AG-VL-1)."""
+"""Cover collection recovery, input validation and consistent CLI reports."""
 
 from __future__ import annotations
 
@@ -674,7 +674,7 @@ class VL04RegressionsTest(unittest.TestCase):
     # --- VL-AG-15: Mid-run OSError rollback (VL-03 N2) + non-ISO extra.next_update_time ----------
 
     def test_vl_ag_15_oserror_rolls_back_and_non_iso_next_update_time_does_not_crash(self) -> None:
-        """VL-AG-15: Multi-source OSError rolls back cleanly (VL-03 N2); bad next_update_time is ignored."""
+        """A multi-source write error rolls back, and a malformed next-update time is ignored."""
         # Part 1: verify VL-03 transaction rollback handles AG-VL-1's multi-source OSError repro
         qs_copy = Path(self.tmp.name) / "midrun_oserror"
         shutil.copytree(REPO / "examples/quickstart-store", qs_copy)
