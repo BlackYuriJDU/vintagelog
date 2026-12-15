@@ -1,4 +1,4 @@
-"""Command-line interface for vintagelog: ``collect``, ``check``, ``asof``, and ``verify``."""
+"""Command-line interface for vintagelog: ``collect``, ``check``, ``asof``, ``revisions``, and ``verify``."""
 
 from __future__ import annotations
 
@@ -355,6 +355,39 @@ def _query_asof(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_revisions(args: argparse.Namespace) -> int:
+    times = {}
+    for key in ("event_time", "at"):
+        raw = getattr(args, key)
+        try:
+            times[key] = parse_utc(raw) if raw is not None else None
+        except ValueError as exc:
+            _cli_error(f"--{key.replace('_', '-')} must be a timezone-aware ISO-8601 timestamp ({exc})")
+    try:
+        store = Store(args.store)
+        if not args.store.exists():
+            print(f"warning: store directory does not exist: {args.store}", file=sys.stderr)
+
+        def snapshot() -> list[dict[str, object]]:
+            receipts = load.rows(store, args.series, include_failed=True)
+            report = load.revision_history(receipts, event_time=times["event_time"], at=times["at"])
+            attrs = _source_attribution_map(store, None)
+            for row in report:
+                row["attribution"] = attrs.get(row["source"], row.get("attribution"))
+            return report
+
+        report = store.committed_query(snapshot)
+        if args.format == "csv":
+            writer = csv.DictWriter(sys.stdout, fieldnames=load.REVISION_FIELDS, lineterminator="\n")
+            writer.writeheader()
+            writer.writerows(report)
+        else:
+            sys.stdout.write(json.dumps(report, sort_keys=True, indent=2, allow_nan=False) + "\n")
+    except (StoreIntegrityError, OSError, ValueError) as exc:
+        _cli_error(str(exc))
+    return 0
+
+
 def _cmd_verify(args: argparse.Namespace) -> int:
     store = Store(args.store)
     bad = store.verify_manifest()
@@ -456,6 +489,14 @@ def build_parser() -> argparse.ArgumentParser:
         help="policy for nonexistent DST spring-forward local times with --daily-at --tz",
     )
     p_asof.set_defaults(func=_cmd_asof)
+
+    p_revisions = sub.add_parser("revisions", help="inspect receipt history and changes for a series")
+    p_revisions.add_argument("--store", type=Path, required=True, help="dataset directory path")
+    p_revisions.add_argument("--series", required=True, help="series id to query")
+    p_revisions.add_argument("--event-time", help="restrict to one timezone-aware event timestamp")
+    p_revisions.add_argument("--at", help="omit receipts not known by this timezone-aware cutoff")
+    p_revisions.add_argument("--format", choices=("json", "csv"), default="json")
+    p_revisions.set_defaults(func=_cmd_revisions)
 
     p_verify = sub.add_parser("verify", help="verify every file in the store against manifest.json")
     p_verify.add_argument("--store", type=Path, required=True, help="dataset directory path")
