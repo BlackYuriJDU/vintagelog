@@ -1,4 +1,4 @@
-"""Regression tests for VL-03 (CX-VL-2 findings N1, N2, N3, and partly fixed rows 2, 12, 17)."""
+"""Cover receipt ordering, interrupted writes and assumed query metadata."""
 
 from __future__ import annotations
 
@@ -37,7 +37,7 @@ def _run_cli(argv: list[str]) -> tuple[int, str, str]:
 
 
 class VL03RegressionTest(unittest.TestCase):
-    """Regression suite for CX-VL-2 N1, N2, N3, and associated documentation/config checks."""
+    """Check receipt ordering, transaction recovery and assumed metadata."""
 
     def setUp(self) -> None:
         self.tmp = tempfile.TemporaryDirectory()
@@ -138,7 +138,7 @@ unit = "index_0_100"
     # --- N1: Discarded repeat receipt changes the strict vintage ----------------------------
 
     def test_n1_cx_vl2_repro_discarded_repeat_preserves_strict_vintage(self) -> None:
-        """N1 repro: 09:00=40, 12:00=40, then late 10:00=41 -> strict as-of 13:00 returns 40."""
+        """A late middle receipt must not displace the final repeated receipt."""
         jan2 = datetime(2026, 1, 2, 0, 0, tzinfo=UTC)
         t09 = datetime(2026, 1, 2, 9, 0, tzinfo=UTC)
         t10 = datetime(2026, 1, 2, 10, 0, tzinfo=UTC)
@@ -212,7 +212,7 @@ unit = "index_0_100"
         )
 
     def test_n1_all_six_three_receipt_permutations_agree(self) -> None:
-        """N1 matrix: all 6 ingestion permutations of (09:00=40, 10:00=41, 12:00=40) agree."""
+        """All six ingestion orders must produce the same three-receipt history."""
         jan2 = datetime(2026, 1, 2, 0, 0, tzinfo=UTC)
         receipts = [
             (datetime(2026, 1, 2, 9, 0, tzinfo=UTC), 40, "20260102T090000Z-000000-00000001"),
@@ -256,7 +256,7 @@ unit = "index_0_100"
             )
 
     def test_n1_four_receipt_chain_tie_break_cross_month_and_receipt_integrity(self) -> None:
-        """N1 extras: 4-receipt chain, tie-breaking, cross-month receipt, and tamper detection."""
+        """A four-receipt chain preserves tie breaks, month boundaries and integrity."""
         jan2 = datetime(2026, 1, 2, 0, 0, tzinfo=UTC)
         t09 = datetime(2026, 1, 2, 9, 0, tzinfo=UTC)
         t10 = datetime(2026, 1, 2, 10, 0, tzinfo=UTC)
@@ -374,7 +374,7 @@ unit = "index_0_100"
     # --- N2: Interrupted writes and transaction recovery ------------------------------------
 
     def test_n2_cx_vl2_keyboard_interrupt_in_write_revisions_rolls_back_and_retries(self) -> None:
-        """N2 repro: KeyboardInterrupt during write_revisions while inserting 41 rolls back."""
+        """An interrupt while writing revisions rolls back before the next retry."""
         self._seed_value_40()
         clock = Clock(T0 + timedelta(hours=1))
         url = self.registry["altme_fng"].url
@@ -505,7 +505,7 @@ unit = "index_0_100"
         self.assertEqual([r["value"] for r in st_store.observations("altme_fng")], ["40", "41"])
 
     def test_n2_keyboard_interrupt_at_every_write_stage(self) -> None:
-        """N2: KeyboardInterrupt at every store write stage rolls back cleanly and retries."""
+        """An interrupt at each write stage rolls back cleanly and allows a retry."""
         for stage in (
             "write_raw",
             "commit_source_obs",
@@ -728,7 +728,7 @@ unit = "index_0_100"
         self.assertEqual([(r["old_value"], r["new_value"]) for r in revs], [("40", "41")])
 
     def test_n2_simulated_hard_crash_between_every_pair_of_writes_recovers_on_retry(self) -> None:
-        """N2: Simulated abrupt kill leaving .vintagelog-txn between every pair of writes recovers."""
+        """A crash between writes leaves a transaction that can recover on retry."""
         for point in (
             "after_write_raw",
             "after_obs_before_receipts",
@@ -745,7 +745,7 @@ unit = "index_0_100"
             self._run_hard_crash_point(point)
 
     def test_n2_run1_and_process_worker_crash_recovery(self) -> None:
-        """N2: Interrupted Run 1 and interrupted collect.process() Worker pull recover cleanly."""
+        """An interrupted first run and Worker pull both recover cleanly."""
         r1_root = Path(self.tmp.name) / "crash_run1"
         clock = Clock(T0)
         fng_url = self.registry["altme_fng"].url
@@ -836,7 +836,7 @@ unit = "index_0_100"
         self.assertEqual([r["value"] for r in sp.observations("altme_fng")], ["40"])
 
     def test_n2_preserves_fail_closed_behavior_for_unrelated_corruption(self) -> None:
-        """N2: Unrelated store corruption and corrupt txn journals still raise StoreIntegrityError."""
+        """Unrelated store corruption and corrupt transaction journals still fail closed."""
         self._seed_value_40()
         cfg = self._fng_cfg()
         clock = Clock(T0 + timedelta(hours=1))
@@ -902,7 +902,7 @@ unit = "index_0_100"
     # --- N3: Assumed JSON exports carry basis and is_estimate ------------------------------
 
     def test_n3_cx_vl2_repro_assumed_json_single_and_history_before_first_receipt(self) -> None:
-        """N3 repro: assumed single & history JSON carry basis='assumed' and is_estimate=True."""
+        """Assumed single-value and history exports mark estimates before the first receipt."""
         qs_store = REPO / "examples/quickstart-store"
 
         rc_s, out_s, _ = _run_cli(

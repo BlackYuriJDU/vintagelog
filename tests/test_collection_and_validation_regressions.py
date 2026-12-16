@@ -1,4 +1,4 @@
-"""Regression tests for VL-04 (all Python findings and docs gaps from AG-VL-1)."""
+"""Cover collection recovery, input validation and consistent CLI reports."""
 
 from __future__ import annotations
 
@@ -106,10 +106,10 @@ class VL04RegressionsTest(unittest.TestCase):
     def tearDown(self) -> None:
         self.tmp.cleanup()
 
-    # --- VL-AG-01: Safe source IDs ---------------------------------------------------------------
+    # --- Safe source IDs -------------------------------------------------------------------------
 
-    def test_vl_ag_01_rejects_unsafe_source_ids_in_source_and_store(self) -> None:
-        """VL-AG-01: Source.id and Store reject path traversal, multi-segment, and dot IDs."""
+    def test_rejects_unsafe_source_ids_in_source_and_store(self) -> None:
+        """Source.id and Store reject path traversal, multi-segment, and dot IDs."""
         for bad_id in ("../../escaped_src", "a/b", r"a\b", ".", "..", "bad id", "", " lead"):
             with self.assertRaises(ValueError, msg=f"expected ValueError for {bad_id!r}"):
                 _dummy_source(source_id=bad_id)
@@ -128,10 +128,10 @@ class VL04RegressionsTest(unittest.TestCase):
         self.assertEqual(ok_src.id, "src_1.demo-ok")
         self.assertFalse((Path(self.tmp.name) / "escaped_src").exists())
 
-    # --- VL-AG-02: Worker replay pagination cap --------------------------------------------------
+    # --- Worker replay pagination cap ------------------------------------------------------------
 
-    def test_vl_ag_02_worker_replay_caps_paginated_source_to_one_page(self) -> None:
-        """VL-AG-02: ingest_worker_run caps paginated sources to 1 page without looping or duplicating."""
+    def test_worker_replay_caps_paginated_source_to_one_page(self) -> None:
+        """ingest_worker_run caps paginated sources to 1 page without looping or duplicating."""
         url = "https://api.fiscaldata.treasury.gov/services/api/fiscal_service/v2/accounting/od/avg_interest_rates?sort=-record_date&page[size]=100"
         body = json.dumps(
             {
@@ -205,10 +205,10 @@ class VL04RegressionsTest(unittest.TestCase):
             self.assertTrue(entry["coverage"]["truncated"])
             self.assertTrue(any("coverage_truncated" in w for w in entry.get("warnings", [])))
 
-    # --- VL-AG-03: Exclusive advisory file lock --------------------------------------------------
+    # --- Exclusive advisory file lock ------------------------------------------------------------
 
-    def test_vl_ag_03_concurrent_writers_fail_cleanly_without_losing_data(self) -> None:
-        """VL-AG-03: Holding Store.lock() blocks concurrent collect.run() with StoreIntegrityError."""
+    def test_concurrent_writers_fail_cleanly_without_losing_data(self) -> None:
+        """Holding Store.lock() blocks concurrent collect.run() with StoreIntegrityError."""
         qs_copy = Path(self.tmp.name) / "locked-store"
         shutil.copytree(REPO / "examples/quickstart-store", qs_copy)
         cfg = sources.load_config(REPO / "examples/quickstart.toml")
@@ -301,10 +301,10 @@ class VL04RegressionsTest(unittest.TestCase):
         vals = [r["value"] for r in Store(qs_copy).observations("demo_index")]
         self.assertIn("50", vals)
 
-    # --- VL-AG-05 (Python integration with corrupt_json unsupported run) -------------------------
+    # --- Python integration with corrupt_json unsupported run ------------------------------------
 
-    def test_vl_ag_05_python_pull_worker_records_corrupt_json_unsupported_run(self) -> None:
-        """VL-AG-05: pull_worker ingests healthy runs even when an earlier KV entry was corrupt_json."""
+    def test_python_pull_worker_records_corrupt_json_unsupported_run(self) -> None:
+        """pull_worker ingests healthy runs even when an earlier KV entry was corrupt_json."""
         spec = _dummy_source()
         reg = sources.Registry([spec])
         store = Store(self.root)
@@ -369,10 +369,10 @@ class VL04RegressionsTest(unittest.TestCase):
         self.assertIn("corrupt_json", w["last_pull_error"])
         self.assertEqual(len(list(store.observations(spec.id))), 1)
 
-    # --- VL-AG-07: Non-finite scale/lo/hi, overflow, strict JSON ---------------------------------
+    # --- Non-finite scale/lo/hi, overflow, strict JSON -------------------------------------------
 
-    def test_vl_ag_07_rejects_non_finite_series_bounds_overflow_and_nan_json(self) -> None:
-        """VL-AG-07: Rejects nan/inf/lo>hi in Series, flags v*scale overflow, rejects NaN in dumps."""
+    def test_rejects_non_finite_series_bounds_overflow_and_nan_json(self) -> None:
+        """Rejects nan/inf/lo>hi in Series, flags v*scale overflow, rejects NaN in dumps."""
         for kwargs in (
             {"scale": math.nan},
             {"scale": math.inf},
@@ -426,10 +426,10 @@ class VL04RegressionsTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             Store(self.root).write_json("bad.json", {"x": float("nan")})
 
-    # --- VL-AG-08: Non-canonical manifest keys ---------------------------------------------------
+    # --- Non-canonical manifest keys -------------------------------------------------------------
 
-    def test_vl_ag_08_rejects_non_canonical_manifest_keys(self) -> None:
-        """VL-AG-08: verify_manifest rejects './status.json' and 'obs//...' duplicate keys."""
+    def test_rejects_non_canonical_manifest_keys(self) -> None:
+        """verify_manifest rejects './status.json' and 'obs//...' duplicate keys."""
         for bad_key in ("./status.json", "obs//demo_index/2026-11.jsonl", "obs/./demo_index/2026-11.jsonl"):
             qs_copy = Path(self.tmp.name) / f"dup_{abs(hash(bad_key))}"
             shutil.copytree(REPO / "examples/quickstart-store", qs_copy)
@@ -445,10 +445,10 @@ class VL04RegressionsTest(unittest.TestCase):
                 f"expected rejection for {bad_key}, got {bad}",
             )
 
-    # --- VL-AG-09: Malformed obs field types in verify_manifest ----------------------------------
+    # --- Malformed obs field types in verify_manifest --------------------------------------------
 
-    def test_vl_ag_09_verify_manifest_returns_problems_instead_of_typeerror(self) -> None:
-        """VL-AG-09: Malformed series/source_order types return problem strings instead of TypeError."""
+    def test_verify_manifest_returns_problems_instead_of_typeerror(self) -> None:
+        """Malformed series/source_order types return problem strings instead of TypeError."""
         for field, bad_val in (("series", ["bad"]), ("source_order", None), ("source_order", True)):
             qs_copy = Path(self.tmp.name) / f"malformed_{field}_{type(bad_val).__name__}"
             shutil.copytree(REPO / "examples/quickstart-store", qs_copy)
@@ -464,10 +464,10 @@ class VL04RegressionsTest(unittest.TestCase):
             problems = Store(qs_copy).verify_manifest()
             self.assertTrue(problems, f"expected problems for {field}={bad_val!r}")
 
-    # --- VL-AG-10: Symlinks and leftover .tmp files ----------------------------------------------
+    # --- Symlinks and leftover .tmp files --------------------------------------------------------
 
-    def test_vl_ag_10_rejects_symlinks_and_untracked_tmp_files(self) -> None:
-        """VL-AG-10: write_manifest refuses symlinks; verify_manifest rejects symlinks and .tmp files."""
+    def test_rejects_symlinks_and_untracked_tmp_files(self) -> None:
+        """write_manifest refuses symlinks; verify_manifest rejects symlinks and .tmp files."""
         qs_copy = Path(self.tmp.name) / "tmp_check"
         shutil.copytree(REPO / "examples/quickstart-store", qs_copy)
         (qs_copy / "untracked_payload.tmp").write_text("junk", encoding="utf-8")
@@ -488,10 +488,10 @@ class VL04RegressionsTest(unittest.TestCase):
         verify_problems = Store(qs_sym).verify_manifest()
         self.assertTrue(any("symlink not allowed leak.txt" in p for p in verify_problems), verify_problems)
 
-    # --- VL-AG-11: Missing trailing newline on existing JSONL ------------------------------------
+    # --- Missing trailing newline on existing JSONL ----------------------------------------------
 
-    def test_vl_ag_11_appending_to_jsonl_without_trailing_newline_preserves_validity(self) -> None:
-        """VL-AG-11: Appending to an existing .jsonl lacking a trailing newline does not corrupt JSONL."""
+    def test_appending_to_jsonl_without_trailing_newline_preserves_validity(self) -> None:
+        """Appending to an existing .jsonl lacking a trailing newline does not corrupt JSONL."""
         qs_copy = Path(self.tmp.name) / "no_newline"
         shutil.copytree(REPO / "examples/quickstart-store", qs_copy)
         obs_path = qs_copy / "obs/demo_index/2026-11.jsonl"
@@ -529,10 +529,10 @@ class VL04RegressionsTest(unittest.TestCase):
         vals = [r["value"] for r in Store(qs_copy).observations("demo_index")]
         self.assertIn("51", vals)
 
-    # --- VL-AG-12: Assumed-basis gating for same-value validation transitions --------------------
+    # --- Assumed-basis gating for same-value validation transitions ------------------------------
 
-    def test_vl_ag_12_assumed_basis_gates_same_value_validation_change_by_receipt_time(self) -> None:
-        """VL-AG-12: Later warn/ok receipt with same value does not leak backward under basis='assumed'."""
+    def test_assumed_basis_gates_same_value_validation_change_by_receipt_time(self) -> None:
+        """Later warn/ok receipt with same value does not leak backward under basis='assumed'."""
         row1 = {
             "series": "demo.s",
             "event_time": "2026-11-04T00:00:00Z",
@@ -575,10 +575,10 @@ class VL04RegressionsTest(unittest.TestCase):
         self.assertEqual(at_nov6["run_id"], row2["run_id"])
         self.assertIsNone(at_nov6["revises"])
 
-    # --- VL-AG-13: pull_worker cursor with cursor_overlap=0 and newer active_pending -------------
+    # --- pull_worker cursor with cursor_overlap=0 and newer active_pending -----------------------
 
-    def test_vl_ag_13_pull_worker_cursor_does_not_jump_past_high_water(self) -> None:
-        """VL-AG-13: With cursor_overlap=0, a newer pending run never advances cursor past prev_high_water."""
+    def test_pull_worker_cursor_does_not_jump_past_high_water(self) -> None:
+        """With cursor_overlap=0, a newer pending run never advances cursor past prev_high_water."""
         store = Store(self.root)
         reg = sources.Registry([_dummy_source()])
         hw_id = "20261106T080000Z-000000-11111111"
@@ -642,10 +642,10 @@ class VL04RegressionsTest(unittest.TestCase):
         )
         self.assertEqual(pulled_urls, [f"https://worker.example/runs?after={hw_id}"])
 
-    # --- VL-AG-14: CLI collect exits non-zero when Worker pull fails without direct recovery -----
+    # --- CLI collect exits non-zero when Worker pull fails without direct recovery ---------------
 
-    def test_vl_ag_14_cli_collect_exits_nonzero_on_unrecovered_worker_pull_failure(self) -> None:
-        """VL-AG-14: collect exits 1 when Worker pull fails and --direct-if-older-h skips direct fetch."""
+    def test_cli_collect_exits_nonzero_on_unrecovered_worker_pull_failure(self) -> None:
+        """collect exits 1 when Worker pull fails and --direct-if-older-h skips direct fetch."""
         qs_copy = Path(self.tmp.name) / "worker_fail_store"
         shutil.copytree(REPO / "examples/quickstart-store", qs_copy)
         with mock.patch.dict(os.environ, {
@@ -671,11 +671,11 @@ class VL04RegressionsTest(unittest.TestCase):
         self.assertFalse(st["worker"]["last_pull_ok"])
         self.assertEqual(Store(qs_copy).verify_manifest(), [])
 
-    # --- VL-AG-15: Mid-run OSError rollback (VL-03 N2) + non-ISO extra.next_update_time ----------
+    # --- Mid-run OSError rollback + non-ISO extra.next_update_time -------------------------------
 
-    def test_vl_ag_15_oserror_rolls_back_and_non_iso_next_update_time_does_not_crash(self) -> None:
-        """VL-AG-15: Multi-source OSError rolls back cleanly (VL-03 N2); bad next_update_time is ignored."""
-        # Part 1: verify VL-03 transaction rollback handles AG-VL-1's multi-source OSError repro
+    def test_oserror_rolls_back_and_non_iso_next_update_time_does_not_crash(self) -> None:
+        """A multi-source write error rolls back, and a malformed next-update time is ignored."""
+        # Part 1: verify transaction rollback handles a multi-source OSError
         qs_copy = Path(self.tmp.name) / "midrun_oserror"
         shutil.copytree(REPO / "examples/quickstart-store", qs_copy)
         s1 = sources.load_config(REPO / "examples/quickstart.toml").registry["demo_index"]
@@ -747,10 +747,10 @@ class VL04RegressionsTest(unittest.TestCase):
         rep = quality.report(Store(extra_dir), T0, registry=sources.Registry([bad_extra_src]))
         self.assertNotIn("provider_next_update_time_of_day", rep["series"]["demo.s"])
 
-    # --- VL-AG-16: Bounded streaming gzip verification -------------------------------------------
+    # --- Bounded streaming gzip verification -----------------------------------------------------
 
-    def test_vl_ag_16_verify_manifest_rejects_gzip_bomb_with_bounded_streaming(self) -> None:
-        """VL-AG-16: Gzip archive exceeding MAX_RAW_DECOMPRESSED_BYTES is rejected via streaming cap."""
+    def test_verify_manifest_rejects_gzip_bomb_with_bounded_streaming(self) -> None:
+        """Gzip archive exceeding MAX_RAW_DECOMPRESSED_BYTES is rejected via streaming cap."""
         qs_copy = Path(self.tmp.name) / "gzip_bomb"
         shutil.copytree(REPO / "examples/quickstart-store", qs_copy)
         raw_file = next((qs_copy / "raw/demo_index/2026-11").glob("*.json.gz"))
@@ -765,10 +765,10 @@ class VL04RegressionsTest(unittest.TestCase):
             f"expected bounded decompressed size error, got: {problems}",
         )
 
-    # --- VL-AG-17: TOML config validations -------------------------------------------------------
+    # --- TOML config validations -----------------------------------------------------------------
 
-    def test_vl_ag_17_load_config_validates_dataset_quality_cadence_and_extra_fields(self) -> None:
-        """VL-AG-17: load_config rejects empty dataset, nan stale, bad schedule/cadence, str extra_fields."""
+    def test_load_config_validates_dataset_quality_cadence_and_extra_fields(self) -> None:
+        """load_config rejects empty dataset, nan stale, bad schedule/cadence, str extra_fields."""
         base_source = """
 [[sources]]
 id = "s1"
@@ -801,10 +801,10 @@ unit = "u"
             with self.assertRaises(ValueError, msg=f"expected ValueError for {name}"):
                 sources.load_config(p)
 
-    # --- VL-AG-18: CLI invalid input handling and flag conflicts ---------------------------------
+    # --- CLI invalid input handling and flag conflicts -------------------------------------------
 
-    def test_vl_ag_18_cli_handles_invalid_inputs_and_conflicting_flags_cleanly(self) -> None:
-        """VL-AG-18: Invalid CLI flags/files print concise stderr error and exit 2 without tracebacks."""
+    def test_cli_handles_invalid_inputs_and_conflicting_flags_cleanly(self) -> None:
+        """Invalid CLI flags/files print concise stderr error and exit 2 without tracebacks."""
         qs = str(REPO / "examples/quickstart-store")
         qs_cfg = str(REPO / "examples/quickstart.toml")
         cases = [
@@ -876,10 +876,10 @@ unit = "u"
             self.assertIn("error:", err)
             self.assertNotIn("Traceback", err)
 
-    # --- VL-AG-19: ingest_worker_run isolates raising request_builder ----------------------------
+    # --- ingest_worker_run isolates raising request_builder --------------------------------------
 
-    def test_vl_ag_19_ingest_worker_run_isolates_request_builder_exception(self) -> None:
-        """VL-AG-19: A raising request_builder in ingest_worker_run becomes a per-source plugin error."""
+    def test_ingest_worker_run_isolates_request_builder_exception(self) -> None:
+        """A raising request_builder in ingest_worker_run becomes a per-source plugin error."""
         def _boom(_backfill: bool) -> sources.RequestSpec:
             raise RuntimeError("builder exploded")
 
@@ -945,10 +945,10 @@ unit = "u"
         self.assertIsNone(by_src["good_src"]["error"])
         self.assertTrue(by_src["good_src"]["usable_ok"])
 
-    # --- VL-AG-20: Uniform LF endings in daily CSV exports ---------------------------------------
+    # --- Uniform LF endings in daily CSV exports -------------------------------------------------
 
-    def test_vl_ag_20_daily_csv_export_uses_uniform_lf_line_endings(self) -> None:
-        """VL-AG-20: Daily CSV exports have uniform LF line endings without mixed CRLF."""
+    def test_daily_csv_export_uses_uniform_lf_line_endings(self) -> None:
+        """Daily CSV exports have uniform LF line endings without mixed CRLF."""
         rc, out, _err = _run_cli_capture(
             [
                 "asof",
@@ -969,10 +969,10 @@ unit = "u"
         self.assertTrue(out.startswith("# attribution: "))
         self.assertTrue(out.endswith("\n"))
 
-    # --- VL-AG-21: Deterministic sorted dict keys in quality.report ------------------------------
+    # --- Deterministic sorted dict keys in quality.report ----------------------------------------
 
-    def test_vl_ag_21_quality_report_sorts_storage_and_matches_readme(self) -> None:
-        """VL-AG-21: quality.report() bytes_by_dir keys are deterministically sorted and match README."""
+    def test_quality_report_sorts_storage_and_matches_readme(self) -> None:
+        """quality.report() bytes_by_dir keys are deterministically sorted and match README."""
         qs = REPO / "examples/quickstart-store"
         cfg = sources.load_config(REPO / "examples/quickstart.toml")
         rep = quality.report(Store(qs), T0, registry=cfg.registry)
@@ -986,10 +986,10 @@ unit = "u"
         self.assertIn(expected_line, md)
         self.assertIn(expected_line, (REPO / "README.md").read_text(encoding="utf-8"))
 
-    # --- VL-AG-22: Lowercase 't' and comma fractional seconds in strict_eligible_at --------------
+    # --- Lowercase 't' and comma fractional seconds in strict_eligible_at ------------------------
 
-    def test_vl_ag_22_subsecond_regex_handles_lowercase_t_and_comma(self) -> None:
-        """VL-AG-22: Lowercase 't' and comma fractional seconds are recognized without spurious +1s."""
+    def test_subsecond_regex_handles_lowercase_t_and_comma(self) -> None:
+        """Lowercase 't' and comma fractional seconds are recognized without spurious +1s."""
         expected = datetime(2026, 11, 5, 12, 0, 0, 250000, tzinfo=UTC)
         samples = (
             "2026-11-05t12:00:00.250000Z",
@@ -1000,10 +1000,10 @@ unit = "u"
             self.assertTrue(has_subsecond_precision(ts), f"expected subsecond precision for {ts}")
             self.assertEqual(strict_eligible_at(ts), expected)
 
-    # --- VL-AG-23: Parser edge cases (naive ISO, falsy pub_time, protocol-relative next) ---------
+    # --- Parser edge cases (naive ISO, falsy pub_time, protocol-relative next) -------------------
 
-    def test_vl_ag_23_parser_rejects_naive_iso_falsy_published_time_and_protocol_relative_next(self) -> None:
-        """VL-AG-23: json_records rejects naive ISO and falsy published_time; treasury rejects //host."""
+    def test_parser_rejects_naive_iso_falsy_published_time_and_protocol_relative_next(self) -> None:
+        """json_records rejects naive ISO and falsy published_time; treasury rejects //host."""
         parser = sources.make_json_records_parser(
             (_dummy_series("s.1", field="v"),),
             {"event_time_field": "t", "published_time_field": "p"},
@@ -1023,10 +1023,10 @@ unit = "u"
                 "https://api.fiscaldata.treasury.gov/v2/rates?page=1",
             )
 
-    # --- VL-AG-25: API boundary checks (quality.report naive now, http.fetch HTTPS:// & attempts) -
+    # --- API boundary checks (quality.report naive now, http.fetch HTTPS:// & attempts) -----------
 
-    def test_vl_ag_25_api_boundary_checks_quality_and_http(self) -> None:
-        """VL-AG-25: quality.report rejects naive now; http.fetch accepts HTTPS:// and attempts>=1."""
+    def test_api_boundary_checks_quality_and_http(self) -> None:
+        """quality.report rejects naive now; http.fetch accepts HTTPS:// and attempts>=1."""
         with self.assertRaises(ValueError):
             quality.report(Store(REPO / "examples/quickstart-store"), datetime(2026, 11, 7, 12, 0))
         with self.assertRaises(ValueError):

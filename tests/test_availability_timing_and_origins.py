@@ -1,4 +1,4 @@
-"""Regression tests for VL-07 (AG-VL-4 final-review findings)."""
+"""Cover availability cutoffs, repeated polls and supported HTTPS origins."""
 
 from __future__ import annotations
 

@@ -1,4 +1,4 @@
-"""Regression tests for committed queries, rollback recovery, writer ownership and receipts."""
+"""Cover consistent reads, transaction recovery, writer ownership and receipt cutoffs."""
 
 from __future__ import annotations
 

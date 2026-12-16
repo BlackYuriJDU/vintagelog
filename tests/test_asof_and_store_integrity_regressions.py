@@ -1,4 +1,4 @@
-"""Regression tests for all VL-02A findings (TRIAGE-1 part A: CX-VL-1 findings 1-6, 12, 14-16)."""
+"""Cover receipt ordering, point-in-time queries and store integrity."""
 
 from __future__ import annotations
 
@@ -35,7 +35,7 @@ T0 = datetime(2026, 1, 2, 12, 0, 0, tzinfo=UTC)
 
 
 class VL02ARegressionTest(unittest.TestCase):
-    """Regression suite covering every VL-02A point-in-time and store-integrity finding."""
+    """Check point-in-time visibility, reconciliation and store integrity."""
 
     def setUp(self) -> None:
         self.tmp = tempfile.TemporaryDirectory()

@@ -1,4 +1,4 @@
-"""Regression tests for VL-02C release readiness (quickstart, packaging, CI, docs, attribution)."""
+"""Check the offline quickstart, packaging, workflow and export attribution."""
 
 from __future__ import annotations
 
@@ -34,7 +34,7 @@ def _run_cli(argv: list[str]) -> tuple[int, str]:
 
 
 class VL02CReleaseReadinessTest(unittest.TestCase):
-    """Verify every release-readiness fix in TRIAGE-1 part C."""
+    """Check that offline examples, packaging and attribution remain usable."""
 
     def setUp(self) -> None:
         self.tmp = tempfile.TemporaryDirectory()
