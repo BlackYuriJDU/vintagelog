@@ -2,6 +2,15 @@
 
 All notable changes to `vintagelog` will be documented in this file.
 
+## 0.1.2 — 2026-12-16
+
+Security fixes for request headers. Upgrading is recommended for anyone who configures source headers or runs the Worker.
+
+- Source headers (for example API keys) are sent only to the origin they were configured for. A next-page URL on another origin is fetched without them, and a redirect to another origin keeps only `User-Agent` and `Accept`.
+- Requests carrying `Cookie` or `Proxy-Authorization` now refuse redirects, as requests carrying `Authorization` already did.
+- The Worker's host check also refuses numeric IPv4 forms, IPv4 addresses inside IPv6 literals, and multicast and other reserved ranges.
+- Version strings in the Python package and the Worker move to 0.1.2 together.
+
 ## 0.1.1 — 2026-12-14
 
 Documentation release. No change to the store format, queries or collection behaviour.
