@@ -42,7 +42,7 @@
 //
 // Tests: node --test worker/worker.test.mjs
 
-export const PACKAGE_VERSION = "0.1.1";
+export const PACKAGE_VERSION = "0.1.2";
 export const VERSION = `vintagelog-worker-${PACKAGE_VERSION}`;
 export const DEFAULT_USER_AGENT = `vintagelog-worker/${PACKAGE_VERSION} (point-in-time data collector; Cloudflare Worker)`;
 const DEFAULT_OIDC_ISSUER = "https://token.actions.githubusercontent.com";
@@ -174,32 +174,85 @@ function parseListValue(raw) {
     .filter(Boolean);
 }
 
+// Parse one IPv4 part the way URL parsers do: decimal, 0x hex or leading-zero octal.
+function parseIpv4Part(part) {
+  if (/^0x[0-9a-f]*$/i.test(part)) return part.length === 2 ? 0 : parseInt(part.slice(2), 16);
+  if (/^0[0-7]+$/.test(part)) return parseInt(part.slice(1), 8);
+  if (/^(0|[1-9]\d*)$/.test(part)) return Number(part);
+  return NaN;
+}
+
+// Return the IPv4 address as a 32-bit number for any numeric host form (127.0.0.1, 2130706433,
+// 0x7f.1, 0177.0.0.1), or null when the host is not a numeric IPv4 address.
+function ipv4Number(host) {
+  const parts = host.split(".");
+  if (parts.length < 1 || parts.length > 4 || parts.some((p) => p === "")) return null;
+  const nums = parts.map(parseIpv4Part);
+  if (nums.some((n) => !Number.isFinite(n) || n < 0)) return null;
+  const last = nums.pop();
+  if (nums.some((n) => n > 255) || last >= 2 ** (8 * (4 - nums.length))) return null;
+  let value = 0;
+  for (const n of nums) value = value * 256 + n;
+  return value * 2 ** (8 * (4 - nums.length)) + last;
+}
+
+function isDisallowedIpv4(value) {
+  const a = Math.floor(value / 2 ** 24);
+  const b = Math.floor(value / 2 ** 16) % 256;
+  const c = Math.floor(value / 2 ** 8) % 256;
+  if (a === 0 || a === 10 || a === 127) return true; // this network, private, loopback
+  if (a === 169 && b === 254) return true; // link-local
+  if (a === 172 && b >= 16 && b <= 31) return true; // private
+  if (a === 192 && b === 168) return true; // private
+  if (a === 100 && b >= 64 && b <= 127) return true; // shared address space
+  if (a === 192 && b === 0 && c === 0) return true; // IETF protocol assignments
+  if (a === 198 && (b === 18 || b === 19)) return true; // benchmarking
+  if (a >= 224) return true; // multicast, reserved, broadcast
+  return false;
+}
+
+// Expand an IPv6 literal into eight 16-bit groups, or return null if it does not parse.
+function ipv6Groups(host) {
+  let text = host;
+  const tail = /(\d+\.\d+\.\d+\.\d+)$/.exec(text);
+  if (tail) {
+    const v4 = ipv4Number(tail[1]);
+    if (v4 === null) return null;
+    text = `${text.slice(0, -tail[1].length)}${Math.floor(v4 / 65536).toString(16)}:${(v4 % 65536).toString(16)}`;
+  }
+  const halves = text.split("::");
+  if (halves.length > 2) return null;
+  const head = halves[0] ? halves[0].split(":") : [];
+  const rest = halves.length === 2 && halves[1] ? halves[1].split(":") : [];
+  const missing = 8 - head.length - rest.length;
+  if (halves.length === 1 ? missing !== 0 : missing < 1) return null;
+  const all = [...head, ...Array(halves.length === 2 ? missing : 0).fill("0"), ...rest];
+  if (all.some((g) => !/^[0-9a-f]{1,4}$/.test(g))) return null;
+  return all.map((g) => parseInt(g, 16));
+}
+
 function isDisallowedHost(hostname) {
   const raw = hostname.toLowerCase().replace(/^\[|\]$/g, "");
   const host = raw.replace(/\.+$/, "");
   if (!host) return true;
-  if (host === "localhost" || host.endsWith(".localhost") || host === "0.0.0.0") return true;
-  // IPv6 loopback, link-local (fe80::/10), unique-local (fc00::/7), IPv4-mapped
+  if (host === "localhost" || host.endsWith(".localhost")) return true;
   if (host.includes(":")) {
-    if (
-      host === "::1" ||
-      host === "::" ||
-      /^fe[89ab][0-9a-f]:/.test(host) ||
-      /^f[cd][0-9a-f]{2}:/.test(host) ||
-      host.startsWith("::ffff:")
-    ) {
-      return true;
-    }
+    const g = ipv6Groups(host);
+    if (g === null) return true;
+    const embedded = g[6] * 65536 + g[7];
+    if (g.every((x) => x === 0)) return true; // ::
+    if (g.slice(0, 7).every((x) => x === 0) && g[7] === 1) return true; // ::1
+    if (g.slice(0, 6).every((x) => x === 0)) return true; // IPv4-compatible ::a.b.c.d
+    if (g.slice(0, 5).every((x) => x === 0) && g[5] === 0xffff) return true; // IPv4-mapped
+    if (g[0] === 0x64 && g[1] === 0xff9b) return isDisallowedIpv4(embedded); // NAT64
+    if (g[0] === 0x2002) return isDisallowedIpv4(g[1] * 65536 + g[2]); // 6to4
+    if ((g[0] & 0xffc0) === 0xfe80) return true; // link-local
+    if ((g[0] & 0xfe00) === 0xfc00) return true; // unique-local
+    if ((g[0] & 0xff00) === 0xff00) return true; // multicast
+    return false;
   }
-  const m = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(host);
-  if (m) {
-    const [a, b] = [Number(m[1]), Number(m[2])];
-    if (a === 0 || a === 10 || a === 127) return true;
-    if (a === 169 && b === 254) return true;
-    if (a === 172 && b >= 16 && b <= 31) return true;
-    if (a === 192 && b === 168) return true;
-    if (a === 100 && b >= 64 && b <= 127) return true;
-  }
+  const v4 = ipv4Number(host);
+  if (v4 !== null) return isDisallowedIpv4(v4);
   return false;
 }
 

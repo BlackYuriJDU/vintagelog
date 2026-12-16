@@ -30,7 +30,7 @@ from typing import Any
 
 from vintagelog import DATASET, SCHEMA_VERSION, landing
 from vintagelog._time import make_run_id, obs_order_key, parse_utc
-from vintagelog.http import TERMINAL_REFUSAL_STATUS, FetchResult, fetch, iso, utcnow
+from vintagelog.http import TERMINAL_REFUSAL_STATUS, FetchResult, fetch, iso, same_origin, utcnow
 from vintagelog.quality import DEFAULT_STALE_SOURCE_H, write_quality
 from vintagelog.sources import ParseError, Registry, RequestSpec, Series, Source, validate
 from vintagelog.store import Store, StoreIntegrityError, _locked_write, hydrate_receipt
@@ -223,7 +223,10 @@ def collect_source(
             entry["bytes"] = sum(int(p["bytes"]) for p in raw_pages)
 
     for page_num in range(1, page_cap + 1):
-        page_req = RequestSpec(url=cur_url, headers=req.headers)
+        # Configured headers (which may hold credentials) go only to the configured origin;
+        # a next-page URL on another origin is fetched without them.
+        page_headers = req.headers if same_origin(cur_url, req.url) else {}
+        page_req = RequestSpec(url=cur_url, headers=page_headers)
         try:
             res = _call_fetcher(fetcher, page_req)
         except ValueError as exc:

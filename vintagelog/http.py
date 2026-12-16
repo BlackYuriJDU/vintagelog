@@ -115,8 +115,32 @@ class _NoRedirectHandler(urllib.request.HTTPRedirectHandler):
         return None
 
 
+#: Headers that carry credentials. A request with any of them never follows a redirect.
+CREDENTIAL_HEADERS = frozenset({"authorization", "proxy-authorization", "cookie"})
+
+#: Headers kept when a redirect leaves the original origin; every other header is dropped.
+_CROSS_ORIGIN_SAFE_HEADERS = frozenset({"user-agent", "accept"})
+
+
+def _origin(url: str) -> tuple[str, str, int]:
+    u = urllib.parse.urlsplit(url)
+    scheme = u.scheme.lower()
+    try:
+        port = u.port
+    except ValueError:
+        port = -1
+    if port is None:
+        port = 443 if scheme == "https" else 80 if scheme == "http" else -1
+    return scheme, (u.hostname or "").lower().rstrip("."), port
+
+
+def same_origin(a: str, b: str) -> bool:
+    """Return True when two URLs share scheme, host and port (default ports filled in)."""
+    return _origin(a) == _origin(b)
+
+
 class _HttpsOnlyRedirectHandler(urllib.request.HTTPRedirectHandler):
-    """Allow HTTPS redirects only and strip Authorization across origin changes."""
+    """Allow HTTPS redirects only; drop caller-supplied headers when the origin changes."""
 
     def redirect_request(
         self,
@@ -134,11 +158,10 @@ class _HttpsOnlyRedirectHandler(urllib.request.HTTPRedirectHandler):
         if u_target.username or u_target.password:
             return None
         redirected = super().redirect_request(req, fp, code, msg, headers, newurl)
-        if redirected is not None:
-            u_orig = urllib.parse.urlsplit(req.full_url)
-            u_new = urllib.parse.urlsplit(redirected.full_url)
-            if (u_orig.scheme.lower(), u_orig.netloc.lower()) != (u_new.scheme.lower(), u_new.netloc.lower()):
-                redirected.remove_header("Authorization")
+        if redirected is not None and not same_origin(req.full_url, redirected.full_url):
+            for name in list(redirected.headers) + list(redirected.unredirected_hdrs):
+                if name.lower() not in _CROSS_ORIGIN_SAFE_HEADERS:
+                    redirected.remove_header(name)
         return redirected
 
 
@@ -173,9 +196,11 @@ def fetch(
 
     Raises ``ValueError`` if ``url`` does not use ``https://`` (case-insensitive) or has no host,
     or if ``attempts`` is not a positive integer. Credentialed calls (requests carrying an
-    ``Authorization`` header or ``allow_redirects=False``) refuse all HTTP redirects so tokens
-    never cross origins. All network and HTTP transport errors (including
-    ``http.client.HTTPException`` and body-read failures after HTTP 200) are caught, retried up to
+    ``Authorization``, ``Proxy-Authorization`` or ``Cookie`` header, or
+    ``allow_redirects=False``) refuse all HTTP redirects so tokens never cross origins; other
+    redirects drop every caller-supplied header when they leave the original origin. All network
+    and HTTP transport errors (including ``http.client.HTTPException`` and body-read failures
+    after HTTP 200) are caught, retried up to
     ``attempts`` times, and returned as a failed ``FetchResult`` so one failing source never aborts
     a collection run. HTTP 403 and 451 are never retried.
     """
@@ -184,7 +209,7 @@ def fetch(
         raise ValueError(f"only https URLs are fetched: {url}")
     if isinstance(attempts, bool) or not isinstance(attempts, int) or attempts < 1:
         raise ValueError("attempts must be a positive integer")
-    has_auth = any(k.lower() == "authorization" for k in (headers or {}))
+    has_auth = any(k.lower() in CREDENTIAL_HEADERS for k in (headers or {}))
     redirects_enabled = (not has_auth) if allow_redirects is None else bool(allow_redirects and not has_auth)
     active_opener = _no_redirect_open if (opener is _default_open and not redirects_enabled) else opener
 
