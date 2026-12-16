@@ -9,6 +9,7 @@ Security fixes for request headers. Upgrading is recommended for anyone who conf
 - Source headers (for example API keys) are sent only to the origin they were configured for. A next-page URL on another origin is fetched without them, and a redirect to another origin keeps only `User-Agent` and `Accept`.
 - Requests carrying `Cookie` or `Proxy-Authorization` now refuse redirects, as requests carrying `Authorization` already did.
 - The Worker's host check also refuses numeric IPv4 forms, IPv4 addresses inside IPv6 literals, and multicast and other reserved ranges.
+- New `vintagelog revisions` command shows the receipt and revision history of one event, or of a whole series, as it was known at an optional `--at` time, in JSON or CSV.
 - Version strings in the Python package and the Worker move to 0.1.2 together.
 
 ## 0.1.1 — 2026-12-14
