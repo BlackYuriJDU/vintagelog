@@ -432,11 +432,28 @@ def collect_source(
         existing_rows = by_event.setdefault(event_key, [])
         cand_key = (page_rx, run_id, source_order)
 
-        # Idempotent retry guard for identical (run_id, source_order).
-        if any(
-            str(r.get("run_id") or "") == run_id and int(r.get("source_order", 0)) == source_order
-            for r in existing_rows
-        ):
+        # Idempotent retry guard for identical (run_id, source_order). A retry must carry the
+        # same record; anything else would leave two different rows under one key.
+        retry_key = (run_id, source_order)
+        stored = next(
+            (
+                r
+                for r in existing_rows
+                if (str(r.get("run_id") or ""), int(r.get("source_order", 0))) == retry_key
+            ),
+            None,
+        )
+        if stored is None and (retry_key in obs_by_key or retry_key in receipt_to_base):
+            raise StoreIntegrityError(
+                f"{spec.id}: run {run_id} record {source_order} is already stored for another "
+                f"event than {obs['series']} at {obs['event_time']}; use a new run id"
+            )
+        if stored is not None:
+            if not same_value(stored["value"], obs["value"]):
+                raise StoreIntegrityError(
+                    f"{spec.id}: run {run_id} record {source_order} is already stored with value "
+                    f"{stored['value']!r}, not {obs['value']!r}; use a new run id"
+                )
             entry["n_same"] += 1
             continue
 

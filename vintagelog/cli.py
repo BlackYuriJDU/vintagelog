@@ -231,14 +231,25 @@ def _cmd_check(args: argparse.Namespace) -> int:
     cfg = _load_config_or_exit(args.config) if args.config else None
     if not args.store.exists():
         print(f"warning: store directory does not exist: {args.store}", file=sys.stderr)
-    store = Store(args.store, dataset=cfg.dataset if cfg else DATASET)
-    rep = quality.report(
-        store,
-        utcnow().astimezone(UTC),
-        registry=cfg.registry if cfg else None,
-        schedule_minutes=cfg.schedule_minutes if cfg else None,
-        default_stale_after_h=cfg.default_stale_after_h if cfg else quality.DEFAULT_STALE_SOURCE_H,
-    )
+    store = Store(args.store, dataset=cfg.dataset if cfg else DATASET, read_timeout=args.read_timeout)
+    now = utcnow().astimezone(UTC)
+    # Read status, observations and runs from one committed manifest, so a collector that
+    # commits mid-report cannot mix two versions of the store.
+    try:
+        rep = store.committed_query(
+            lambda: quality.report(
+                store,
+                now,
+                registry=cfg.registry if cfg else None,
+                schedule_minutes=cfg.schedule_minutes if cfg else None,
+                default_stale_after_h=(
+                    cfg.default_stale_after_h if cfg else quality.DEFAULT_STALE_SOURCE_H
+                ),
+            )
+        )
+    except (StoreIntegrityError, OSError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
     if args.format == "json":
         sys.stdout.write(json.dumps(rep, sort_keys=True, indent=2, allow_nan=False) + "\n")
     else:
@@ -442,6 +453,12 @@ def build_parser() -> argparse.ArgumentParser:
     p_check.add_argument("--config", type=Path, help="optional TOML config for cadence/staleness rules")
     p_check.add_argument("--format", choices=("markdown", "json"), default="markdown")
     p_check.add_argument("--fail-on-stale", action="store_true", help="exit 1 if any source is stale")
+    p_check.add_argument(
+        "--read-timeout",
+        type=float,
+        default=60,
+        help="seconds to wait for the shared store lock (default 60)",
+    )
     p_check.set_defaults(func=_cmd_check)
 
     p_asof = sub.add_parser("asof", help="query a series point in time")

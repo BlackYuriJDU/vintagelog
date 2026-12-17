@@ -11,6 +11,11 @@ Point-in-time fixes. Stores written by earlier versions read as before, except w
 - `assumed_lag` (TOML `assumed_lag_hours`) has no default any more. When a source does not set it, backfilled rows are dated from `published_time`, or from the time they were received, instead of from `event_time` with a zero lag. Set `assumed_lag_hours = 0` to keep the old behaviour for a source.
 - The Worker reports receipt times at the millisecond precision its clock has (`.sssZ`) instead of padding them to `.sss000Z`. The collector stores a Worker `received_at` as the end of its millisecond, so a Worker receipt is never known up to 1 ms before it arrived. Receipts from older Workers are handled the same way.
 - Removed the unused private `load._known_from` helper.
+- Store writes are flushed to disk (`fsync`) before they are renamed into place, and directories are flushed after each create, rename and removal, so the transaction journal survives a power loss in the same order as the files it describes.
+- `vintagelog check` reads status, observations and runs from one committed manifest, like `asof`, and takes `--read-timeout`. `Store.runs()` inside `committed_query` reads only committed run logs and checks their digests.
+- Two rows with the same `(run_id, source_order)` in one source are now an integrity error on read and a problem in `vintagelog verify`. A collection retry that reuses a run id with a different value for a record is refused instead of counted as unchanged.
+- When hard links are not available, a raw archive that already exists is compared with the new body instead of failing with `FileExistsError`.
+- `manifest.json` entries take size, digest and row count from one read of each file.
 
 ## 0.1.2 — 2026-12-16
 
