@@ -10,6 +10,8 @@ Times on every stored observation (all UTC, ISO-8601):
   assumed_available_time  estimate for historical analysis only: for backfilled rows (explicit
                           backfill or older valid rows in a multi-row response),
                           min(max(event_time + source.assumed_lag, published_time), received_at);
+                          when the source sets no assumed_lag, min(published_time, received_at),
+                          or received_at when there is no published_time;
                           for live newest valid observations (and failed rows), equal to received_at
 
 One failing source never aborts the remaining sources. Values are never overwritten: changes in
@@ -30,6 +32,7 @@ from typing import Any
 
 from vintagelog import DATASET, SCHEMA_VERSION, landing
 from vintagelog._time import make_run_id, obs_order_key, parse_utc
+from vintagelog._values import same_state, same_value
 from vintagelog.http import TERMINAL_REFUSAL_STATUS, FetchResult, fetch, iso, same_origin, utcnow
 from vintagelog.quality import DEFAULT_STALE_SOURCE_H, write_quality
 from vintagelog.sources import ParseError, Registry, RequestSpec, Series, Source, validate
@@ -454,10 +457,13 @@ def collect_source(
         page_rx_iso = iso(page_rx)
         assert page_rx_iso is not None
         if late:
-            lower = event_dt + spec.assumed_lag
+            # With no assumed_lag configured, only the provider's own publication time can move a
+            # backfilled row earlier than its receipt; event_time alone says nothing about when
+            # the value was public.
+            lower = page_rx if spec.assumed_lag is None else event_dt + spec.assumed_lag
             if obs.get("published_time"):
                 pub_dt = parse_utc(str(obs["published_time"]))
-                lower = max(lower, pub_dt)
+                lower = pub_dt if spec.assumed_lag is None else max(lower, pub_dt)
             assumed_iso = iso(min(lower, page_rx))
             assert assumed_iso is not None
         else:
@@ -471,13 +477,14 @@ def collect_source(
             else:
                 break
 
-        if (
-            prev is not None
-            and prev["value"] == obs["value"]
-            and prev.get("validation") == validation_state
-            and prev.get("value_norm") == norm
-            and list(prev.get("issues") or []) == issues
-        ):
+        candidate_state = {
+            "value": obs["value"],
+            "validation": validation_state,
+            "value_norm": norm,
+            "unit_norm": s.unit_norm,
+            "issues": issues,
+        }
+        if prev is not None and same_state(prev, candidate_state):
             prev_key = (str(prev.get("run_id") or ""), int(prev.get("source_order", 0)))
             base_key = receipt_to_base.get(prev_key, prev_key)
             base_row = obs_by_key.get(base_key)
@@ -547,7 +554,7 @@ def collect_source(
             "collector_commit": collector_commit,
             "extra": dict(obs.get("extra") or {}),
         }
-        if prev is not None and prev["value"] != obs["value"]:
+        if prev is not None and not same_value(prev["value"], obs["value"]):
             row["revises"] = {
                 "value": prev["value"],
                 "first_observed_time": prev["first_observed_time"],

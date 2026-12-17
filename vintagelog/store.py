@@ -52,6 +52,7 @@ except ImportError:  # pragma: no cover - non-POSIX fallback
 
 from vintagelog import DATASET, SCHEMA_VERSION
 from vintagelog._time import iso_event, obs_order_key, parse_utc
+from vintagelog._values import same_value
 
 ObsKey = tuple[str, str]  # (series, canonical event_time)
 SUPPORTED_SCHEMA_VERSIONS = frozenset({1, 2, 3})
@@ -908,7 +909,7 @@ class Store:
                 if prev is None:
                     prev = row
                     continue
-                if row["value"] == prev["value"]:
+                if same_value(row["value"], prev["value"]):
                     continue
                 revs.append(_revision_record(prev, row))
                 prev = row

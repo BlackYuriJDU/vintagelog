@@ -145,8 +145,8 @@ test("a cron run keeps both responses exactly, with their times, for 90 days", a
   assert.equal(rec.schema, 2);
   assert.equal(rec.worker, "vintagelog-worker-0.1.2");
   assert.equal(rec.cron, "0 0,12 * * *");
-  assert.equal(rec.scheduled_time, "2026-11-06T00:00:00.000000Z");
-  assert.equal(rec.started, "2026-11-06T00:00:00.250000Z");
+  assert.equal(rec.scheduled_time, "2026-11-06T00:00:00.000Z");
+  assert.equal(rec.started, "2026-11-06T00:00:00.250Z");
   assert.deepEqual(rec.sources.map((s) => s.source), ["altme_fng", "treasury_avg_rates"]);
   assert.equal(callHeaders[0]["User-Agent"], TEST_USER_AGENT);
   for (const [s, body] of [
@@ -159,7 +159,7 @@ test("a cron run keeps both responses exactly, with their times, for 90 days", a
     assert.equal(s.body_sha256, createHash("sha256").update(body).digest("hex"));
     assert.equal(s.bytes, Buffer.byteLength(body));
     assert.equal(s.server_date, "2026-11-06T00:00:01Z");
-    assert.match(s.received_at, /^2026-11-06T00:00:0\d\.250000Z$/);
+    assert.match(s.received_at, /^2026-11-06T00:00:0\d\.250Z$/);
     assert.equal(s.attempts.length, 1);
   }
 });
@@ -386,8 +386,8 @@ test("preserves subsecond receipt timestamps and avoids overwriting same-instant
   const recs = keys.map((k) => JSON.parse(kv.data.get(k)));
   assert.notEqual(recs[0].run_id, recs[1].run_id);
   for (const rec of recs) {
-    assert.equal(rec.started, "2026-01-02T12:00:00.900000Z");
-    assert.equal(rec.sources[0].received_at, "2026-01-02T12:00:00.900000Z");
+    assert.equal(rec.started, "2026-01-02T12:00:00.900Z");
+    assert.equal(rec.sources[0].received_at, "2026-01-02T12:00:00.900Z");
   }
   const bodies = recs.map((r) => Buffer.from(r.sources[0].body_b64, "base64").toString()).sort();
   assert.deepEqual(bodies, [body1, body2]);

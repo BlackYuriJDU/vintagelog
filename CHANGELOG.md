@@ -2,6 +2,16 @@
 
 All notable changes to `vintagelog` will be documented in this file.
 
+## Unreleased
+
+Point-in-time fixes. Stores written by earlier versions read as before, except where noted.
+
+- Queries treat receipts as the same state only when value, normalised value, normalised unit, validation and issues all match. A change to `scale` or `unit_norm` in the config now shows in `as_of`, `vintage_as_of` and `daily` from the receipt that carried it, instead of the older normalisation.
+- Values are compared by JSON type as well as content, so `true`, `1` and `1.0` are different. The collector stores a change between them as a revision, and queries, quality reports and derived revision logs treat it as one.
+- `assumed_lag` (TOML `assumed_lag_hours`) has no default any more. When a source does not set it, backfilled rows are dated from `published_time`, or from the time they were received, instead of from `event_time` with a zero lag. Set `assumed_lag_hours = 0` to keep the old behaviour for a source.
+- The Worker reports receipt times at the millisecond precision its clock has (`.sssZ`) instead of padding them to `.sss000Z`. The collector stores a Worker `received_at` as the end of its millisecond, so a Worker receipt is never known up to 1 ms before it arrived. Receipts from older Workers are handled the same way.
+- Removed the unused private `load._known_from` helper.
+
 ## 0.1.2 — 2026-12-16
 
 Security fixes for request headers. Upgrading is recommended for anyone who configures source headers or runs the Worker.

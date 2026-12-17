@@ -48,6 +48,30 @@ def strict_eligible_at(value: str) -> datetime:
     return dt
 
 
+_FRACTION_RE = re.compile(r"[Tt ]\d{2}:\d{2}:\d{2}(?:[.,](\d+))?")
+
+
+def millisecond_clock_ceiling(value: str) -> datetime:
+    """Return the end of the clock tick that a timestamp from a millisecond clock stands for.
+
+    JavaScript clocks, such as the Worker's, count whole milliseconds, so a receipt time they
+    report is the start of a tick that the response arrived somewhere inside. Older Workers
+    padded that value with three zeros, which made it look exact to the microsecond. To keep a
+    receipt from being known before it arrived, the value is moved to the end of its tick: one
+    millisecond for ``.123Z`` or ``.123000Z``, one tenth of a second for ``.1Z`` and one second
+    when there is no fraction. A fraction with non-zero digits after the third is kept as given.
+    """
+    dt = parse_utc(value)
+    match = _FRACTION_RE.search(value)
+    fraction = (match.group(1) if match else None) or ""
+    digits = len(fraction)
+    if digits > 3 and fraction[3:].strip("0") == "":
+        digits = 3
+    if digits > 3:
+        return dt
+    return dt + timedelta(microseconds=10 ** (6 - digits))
+
+
 def iso_utc(t: datetime | None, *, timespec: str = "microseconds") -> str | None:
     """Format a timezone-aware ``datetime`` as a UTC ISO-8601 string ending in ``Z``."""
     if t is None:
