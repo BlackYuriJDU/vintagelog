@@ -27,6 +27,15 @@ def _iso(t: datetime) -> str:
     return t.isoformat(timespec="microseconds").replace("+00:00", "Z")
 
 
+def worker_clock(received: datetime) -> str:
+    """Return the millisecond tick a Worker reports for a response that is known at ``received``.
+
+    The Worker's clock counts whole milliseconds and the collector moves each reported receipt
+    time to the end of its tick, so the tick that starts 1 ms earlier stores as ``received``.
+    """
+    return (received - timedelta(milliseconds=1)).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+
+
 def worker_source(
     registry: Registry,
     sid: str,
@@ -43,7 +52,7 @@ def worker_source(
         "attempts": [
             {"at": _iso(received), "status": status, "error": None if ok else f"HTTP {status}", "waited_s": 0}
         ],
-        "received_at": _iso(received) if ok else None,
+        "received_at": worker_clock(received) if ok else None,
         "server_date": _iso(received) if ok else None,
         "content_type": "application/json" if ok else None,
         "bytes": len(body) if ok and body else None,

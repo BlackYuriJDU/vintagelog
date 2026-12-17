@@ -21,7 +21,7 @@ from collections.abc import Callable, Collection, Mapping
 from datetime import UTC, datetime
 from typing import Any
 
-from vintagelog._time import parse_utc
+from vintagelog._time import millisecond_clock_ceiling, parse_utc
 from vintagelog.http import MAX_BYTES, Attempt, FetchResult, fetch
 from vintagelog.store import sha256_bytes
 
@@ -327,6 +327,8 @@ def _parse_iso_boundary(value: Any, field_name: str) -> tuple[datetime | None, s
     if not isinstance(value, str):
         return None, f"worker: invalid {field_name}"
     try:
+        if field_name == "received_at":
+            return millisecond_clock_ceiling(value), None
         return parse_utc(value), None
     except ValueError:
         return None, f"worker: invalid {field_name}"

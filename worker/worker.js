@@ -98,7 +98,8 @@ const RUN_ID_RE = /^\d{8}T\d{6}Z(?:-(?:\d{6}-)?[0-9a-f]{4,32})?$/;
 const SOURCE_ID_RE = /^[A-Za-z0-9_.-]+$/;
 const MIN_KEEP_S = 60;
 
-const iso = (d) => d.toISOString().replace(/\.(\d{3})Z$/, ".$1000Z");
+// Date counts whole milliseconds; report that precision rather than padding it to microseconds.
+const iso = (d) => d.toISOString();
 const isoSeconds = (d) => d.toISOString().replace(/\.\d{3}Z$/, "Z");
 
 function utf8Bytes(str) {

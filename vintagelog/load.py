@@ -35,6 +35,7 @@ from vintagelog._time import (
     resolve_local_cutoff,
     strict_eligible_at,
 )
+from vintagelog._values import same_state, same_value
 from vintagelog.store import Store
 
 BASES = ("observed", "assumed")
@@ -110,9 +111,9 @@ def revision_history(
             continue
         key = (row["series"], row["source"], event)
         prior = previous.get(key)
-        value_changed = prior is not None and row["value"] != prior["value"]
+        value_changed = prior is not None and not same_value(row["value"], prior["value"])
         validation_changed = prior is not None and row.get("validation") != prior.get("validation")
-        changed = value_changed or validation_changed
+        changed = prior is not None and not same_state(row, prior)
         lag = None
         delta = None
         if prior is not None and changed:
@@ -181,7 +182,7 @@ def _effective_chain(
                     row_dt = parse_utc(str(row["first_observed_time"]))
                     if prev_dt < row_dt:
                         is_rev = True
-        elif row["value"] == last_row["value"] and row.get("validation") == last_row.get("validation"):
+        elif same_state(row, last_row):
             # Keep the first eligible receipt of this transition. Under
             # basis="assumed", a later equivalent receipt can only clear a
             # legacy +1s strict_eligible_at guard on a revision; it must never
@@ -203,7 +204,7 @@ def _effective_chain(
                     "value": last_row["value"],
                     "first_observed_time": last_row["first_observed_time"],
                 }
-                if row["value"] != last_row["value"]
+                if not same_value(row["value"], last_row["value"])
                 else None
             )
         known_dt = _known_from_dt(row, basis, is_revision=is_rev)
@@ -238,12 +239,6 @@ def _known_from_dt(row: dict[str, Any], basis: str, *, is_revision: bool) -> dat
             return max(assumed_dt, obs_strict)
         return assumed_dt
     raise ValueError(f"basis must be one of {BASES}")
-
-
-def _known_from(row: dict[str, Any], basis: str, *, is_revision: bool | None = None) -> str:
-    """Return the microsecond UTC ISO timestamp from which ``row`` is eligible under ``basis``."""
-    rev_flag = bool(row.get("revises")) if is_revision is None else is_revision
-    return _iso(_known_from_dt(row, basis, is_revision=rev_flag))
 
 
 def _vintage_with_known(
